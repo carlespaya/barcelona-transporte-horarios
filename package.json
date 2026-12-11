@@ -1,0 +1,9 @@
+{
+  "name": "barcelona-transporte-horarios",
+  "private": true,
+  "type": "module",
+  "description": "Prepara cada día los horarios de autobuses (TMB y AMB), Metro, FGC, TRAM y Rodalies para la app Barcelona Transporte",
+  "dependencies": {
+    "fflate": "^0.8.2"
+  }
+}
