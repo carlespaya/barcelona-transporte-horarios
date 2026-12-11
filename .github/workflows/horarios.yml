@@ -1,0 +1,42 @@
+# Dos veces al día prepara los horarios de bus, Metro, FGC, TRAM y Rodalies para la app y, si han
+# cambiado, los publica en la versión «horarios» de este repositorio. Si la revisión encuentra algo raro
+# (una línea sin viajes, datos que caducan…), abre una incidencia: GitHub te avisa por correo.
+name: Horarios
+on:
+  schedule:
+    - cron: '30 4 * * *'          # 5:30 hora peninsular en invierno
+    - cron: '30 15 * * *'         # y 16:30 (Rodalies publica solo ~30 días y cambia a menudo: obras)
+  workflow_dispatch: {}           # y a mano, desde la pestaña Actions
+permissions:
+  contents: write
+  issues: write
+concurrency: horarios
+jobs:
+  horarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Preparar y revisar
+        id: prep
+        run: node --max-old-space-size=6144 horarios.mjs --salida salida --anterior "https://github.com/$REPO/releases/download/horarios/"
+      - name: Publicar si han cambiado
+        if: steps.prep.outputs.cambiado == 'true'
+        run: |
+          gh release view horarios --repo "$REPO" >/dev/null 2>&1 || \
+            gh release create horarios --repo "$REPO" --title "Horarios" --notes "Horarios preparados para la app. Se actualizan solos cada día." --latest=false
+          gh release upload horarios salida/*.json.gz salida/horarios.json --repo "$REPO" --clobber
+      - name: Avisar si hay algo raro
+        if: steps.prep.outputs.avisos == 'true'
+        run: |
+          titulo="Revisión de horarios: hay avisos ($(date +%d/%m/%Y))"
+          gh issue list --repo "$REPO" --state open --search "Revisión de horarios in:title" --json number --jq '.[0].number' > abierta.txt || true
+          if [ -s abierta.txt ]; then gh issue comment "$(cat abierta.txt)" --repo "$REPO" --body-file salida/avisos.md
+          else gh issue create --repo "$REPO" --title "$titulo" --body-file salida/avisos.md; fi
